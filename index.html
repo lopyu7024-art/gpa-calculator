@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>GPA 試算器</title>
+<meta name="claude:search" content="給大學生用的 GPA 試算器。輸入課程學分和等第成績，算出本學期與累計 GPA，還能設定目標 GPA，反推剩下的學分要平均拿幾分。採 4.3 等第制，像一張成績單的版面。也可稱為成績計算機、平均成績計算。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{
+  --bg:#eef2f7;--paper:#ffffff;--ink:#14213d;--muted:#5b6578;--line:#c9d3e3;
+  --mark:#ffd23f;--markink:#14213d;--bad:#b42318;--ok:#1a7f4b;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1624;--paper:#18223a;--ink:#e8edf7;--muted:#9aa6bf;--line:#2f3d5e;
+  --mark:#ffd23f;--markink:#14213d;--bad:#ff8a7a;--ok:#6fdc9f;color-scheme:dark;}}
+:root[data-theme="dark"]{--bg:#0f1624;--paper:#18223a;--ink:#e8edf7;--muted:#9aa6bf;--line:#2f3d5e;--mark:#ffd23f;--markink:#14213d;--bad:#ff8a7a;--ok:#6fdc9f;color-scheme:dark;}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:28px;font-weight:900;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 12px;font-weight:700}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:460px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:14px;padding:0 6px 6px}
+td{padding:4px 6px}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--mark);outline-offset:1px}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 14px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button.x{padding:8px 10px;color:var(--muted)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px}
+.row label{flex:1 1 140px;font-size:14px;color:var(--muted)}
+.result{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.stamp{background:var(--mark);color:var(--markink);border-radius:10px;padding:10px 22px;text-align:center;transform:rotate(-2deg)}
+.stamp b{display:block;font-size:56px;line-height:1.1;font-weight:900}
+.stamp span{font-size:14px;font-weight:500}
+.facts{flex:1 1 220px;margin:0}
+.facts div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:4px 0}
+.facts dt{color:var(--muted)}.facts dd{margin:0;font-weight:700}
+.msg{min-height:1.6em;margin:10px 0 0;font-weight:500}
+.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+.note{color:var(--muted);font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>GPA 試算器</h1>
+  <p class="sub">輸入這學期的課，馬上知道 GPA。還想衝高一點？下面可以反推。</p>
+
+  <section class="sheet" aria-labelledby="h-courses">
+    <h2 id="h-courses">這學期的課</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>課名（可不填）</th><th style="width:90px">學分</th><th style="width:110px">成績</th><th style="width:44px"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="row"><button id="add" type="button">＋ 新增一門課</button></div>
+  </section>
+
+  <section class="sheet" aria-labelledby="h-prev">
+    <h2 id="h-prev">之前的累計（第一學期可不填）</h2>
+    <div class="row" style="margin-top:0">
+      <label>累計 GPA<input id="pg" type="number" step="0.01" min="0" max="4.3" inputmode="decimal" placeholder="例如 3.45"></label>
+      <label>累計學分<input id="pc" type="number" step="0.5" min="0" max="300" inputmode="decimal" placeholder="例如 60"></label>
+    </div>
+  </section>
+
+  <section class="sheet" aria-labelledby="h-res">
+    <h2 id="h-res">結果</h2>
+    <div class="result" aria-live="polite">
+      <div class="stamp"><b id="sem">--</b><span>本學期 GPA</span></div>
+      <dl class="facts">
+        <div><dt>累計 GPA</dt><dd id="cum">--</dd></div>
+        <div><dt>本學期修習學分</dt><dd id="scr">--</dd></div>
+        <div><dt>本學期實得學分</dt><dd id="ecr">--</dd></div>
+      </dl>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+    <p class="note">採 4.3 等第制：A+ 4.3、A 4.0、A- 3.7、B+ 3.3、B 3.0、B- 2.7、C+ 2.3、C 2.0、C- 1.7、D 1.0、F 0。各校規定不同，請以學校為準。</p>
+  </section>
+
+  <section class="sheet" aria-labelledby="h-goal">
+    <h2 id="h-goal">目標 GPA 反推</h2>
+    <div class="row" style="margin-top:0">
+      <label>目標累計 GPA<input id="tg" type="number" step="0.01" min="0" max="4.3" inputmode="decimal" placeholder="例如 3.6"></label>
+      <label>之後還要修幾學分<input id="rc" type="number" step="0.5" min="0" max="200" inputmode="decimal" placeholder="例如 30"></label>
+      <button class="primary" id="go" type="button">算給我看</button>
+    </div>
+    <p class="msg" id="gmsg" role="status"></p>
+  </section>
+</main>
+<script>
+(function(){
+  var G={"A+":4.3,"A":4,"A-":3.7,"B+":3.3,"B":3,"B-":2.7,"C+":2.3,"C":2,"C-":1.7,"D":1,"F":0};
+  var rows=document.getElementById("rows"),sem,cum;
+  function $(i){return document.getElementById(i)}
+  function addRow(n,c,g){
+    var tr=document.createElement("tr");
+    var opts=Object.keys(G).map(function(k){return '<option'+(k===g?' selected':'')+'>'+k+'</option>'}).join("");
+    tr.innerHTML='<td><input type="text" aria-label="課名" value="'+(n||"")+'"></td>'+
+      '<td><input type="number" aria-label="學分" min="0" max="10" step="0.5" inputmode="decimal" value="'+(c||"")+'"></td>'+
+      '<td><select aria-label="成績"><option value="">選擇</option>'+opts+'</select></td>'+
+      '<td><button class="x" type="button" aria-label="刪除這門課">✕</button></td>';
+    tr.querySelector(".x").onclick=function(){tr.remove();calc()};
+    tr.addEventListener("input",calc);tr.addEventListener("change",calc);
+    rows.appendChild(tr);
+  }
+  function fmt(x){return x.toFixed(2)}
+  function setMsg(el,t,cls){el.textContent=t;el.className="msg "+(cls||"")}
+  function calc(){
+    var pts=0,cr=0,earned=0,bad="";
+    Array.prototype.forEach.call(rows.children,function(tr){
+      var i=tr.querySelectorAll("input"),s=tr.querySelector("select");
+      var c=i[1].value,g=s.value;
+      if(c===""&&g==="")return;
+      var cn=parseFloat(c);
+      if(c===""||isNaN(cn)||cn<0||cn>10){bad="學分要填 0 到 10 之間的數字。";return}
+      if(g===""){bad="有課還沒選成績。";return}
+      cr+=cn;pts+=cn*G[g];if(g!=="F")earned+=cn;
+    });
+    var pg=parseFloat($("pg").value),pc=parseFloat($("pc").value);
+    var hasPrev=!isNaN(pg)&&!isNaN(pc)&&pc>0;
+    if(($("pg").value!==""||$("pc").value!=="")&&!hasPrev)bad=bad||"累計 GPA 和累計學分要一起填。";
+    if(hasPrev&&(pg<0||pg>4.3))bad=bad||"累計 GPA 要在 0 到 4.3 之間。";
+    sem=cr>0?pts/cr:null;
+    var tp=pts+(hasPrev?pg*pc:0),tc=cr+(hasPrev?pc:0);
+    cum=tc>0?{g:tp/tc,c:tc}:null;
+    $("sem").textContent=sem===null?"--":fmt(sem);
+    $("cum").textContent=cum&&!bad?fmt(cum.g):"--";
+    $("scr").textContent=cr>0?cr:"--";
+    $("ecr").textContent=cr>0?earned:"--";
+    setMsg($("msg"),bad||(cr===0?"填一門課的學分和成績就會開始算。":""),bad?"bad":"");
+  }
+  $("add").onclick=function(){addRow()};
+  $("go").onclick=function(){
+    var t=parseFloat($("tg").value),r=parseFloat($("rc").value),m=$("gmsg");
+    if(isNaN(t)||t<0||t>4.3)return setMsg(m,"目標 GPA 要在 0 到 4.3 之間。","bad");
+    if(isNaN(r)||r<=0)return setMsg(m,"剩下的學分要大於 0。","bad");
+    if(!cum)return setMsg(m,"先在上面填課程或之前的累計，才有基準可以算。","bad");
+    var need=(t*(cum.c+r)-cum.g*cum.c)/r;
+    if(need>4.3)setMsg(m,"後面 "+r+" 學分就算全拿 A+（4.3）也到不了 "+fmt(t)+"，目標可能要調低一點。","bad");
+    else if(need<=0)setMsg(m,"你目前的累計就已經夠了，後面只要不被當太多就能守住。","ok");
+    else setMsg(m,"後面 "+r+" 學分平均要拿到 "+fmt(need)+" 才會達標，大約是 "+nearest(need)+" 的程度。","ok");
+  };
+  function nearest(x){var b="A+",d=9;for(var k in G){var e=Math.abs(G[k]-x);if(e<d){d=e;b=k}}return b}
+  $("pg").addEventListener("input",calc);$("pc").addEventListener("input",calc);
+  addRow();addRow();addRow();calc();
+})();
+</script>
+</body>
+</html>
